@@ -19,47 +19,44 @@ from homeassistant.components.media_source.models import (
 )
 from homeassistant.core import HomeAssistant, callback
 
+from .const import DATA_DIR, DOMAIN
 from .models import SensorEntry
 from .storage import BinaryStatsStore, STATS_ROW_SIZE, FLOAT64_SIZE, TIMESTAMP_PACK, VALUE_PACK
 from .state_change_store import StateChangeStore
 
 _LOGGER = logging.getLogger(__name__)
 
-MEDIA_SOURCE_DATA_KEY = "media_source"
-
 URI_SCHEME = "media-source://"
 
 
+async def async_get_media_source(hass: HomeAssistant) -> MediaSource:
+    """Set up the media source (called by the media_source integration platform loader)."""
+    return CustomLTSMediaSource(hass)
+
+
 class CustomLTSMediaSource(MediaSource):
-    """Media source for custom LTS storage files."""
+    """Media source for custom LTS storage files.
+
+    One instance serves all config entries; sensors are read from hass.data on
+    every request so entries can be added/removed without re-registering.
+    """
 
     name = "Custom LTS Storage"
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        stats_store: BinaryStatsStore,
-        state_store: StateChangeStore,
-        sensors: list[SensorEntry],
-    ) -> None:
-        super().__init__("custom_lts_storage")
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(DOMAIN)
         self._hass = hass
-        self._stats_store = stats_store
-        self._state_store = state_store
-        self._sensors = sensors
+        data_dir = hass.config.path(DATA_DIR)
+        self._stats_store = BinaryStatsStore(data_dir)
+        self._state_store = StateChangeStore(data_dir)
 
-    async def async_register(self) -> None:
-        """Register this media source with the media_source integration."""
-        from homeassistant.components.media_source.const import MEDIA_SOURCE_DATA
-
-        self._hass.data.setdefault(MEDIA_SOURCE_DATA, {})
-        self._hass.data[MEDIA_SOURCE_DATA][self.domain] = self
-
-    async def async_unregister(self) -> None:
-        """Unregister this media source."""
-        from homeassistant.components.media_source.const import MEDIA_SOURCE_DATA
-
-        self._hass.data[MEDIA_SOURCE_DATA].pop(self.domain, None)
+    @property
+    def _sensors(self) -> list[SensorEntry]:
+        return [
+            sensor
+            for entry_data in self._hass.data.get(DOMAIN, {}).values()
+            for sensor in entry_data.get("sensors", [])
+        ]
 
     async def async_browse_media(self, item: MediaSourceItem) -> BrowseMediaSource:
         """Browse media items.

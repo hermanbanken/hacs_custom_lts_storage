@@ -1,7 +1,7 @@
 {
   "domain": "custom_lts_storage",
   "name": "Custom LTS Storage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requirements": [],
   "dependencies": ["recorder", "media_source"],
   "codeowners": [],

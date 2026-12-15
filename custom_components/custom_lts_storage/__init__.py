@@ -10,8 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .batch import run_daily_batch
-from .const import DOMAIN
-from .media_source import CustomLTSMediaSource
+from .const import DATA_DIR, DOMAIN
 from .models import SensorEntry
 from .services import async_register_services
 from .storage import BinaryStatsStore
@@ -26,7 +25,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    data_dir = hass.config.path("custom_lts_storage/data")
+    data_dir = hass.config.path(DATA_DIR)
 
     stats_store = BinaryStatsStore(data_dir)
     state_store = StateChangeStore(data_dir)
@@ -54,9 +53,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             tracker.start()
             trackers.append(tracker)
 
-    media_source = CustomLTSMediaSource(hass, stats_store, state_store, sensors)
-    await media_source.async_register()
-
     @callback
     def _run_daily_batch(now: datetime) -> None:
         hass.async_create_task(run_daily_batch(hass, sensors, stats_store))
@@ -72,7 +68,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "sensors": sensors,
         "stats_store": stats_store,
         "state_store": state_store,
-        "media_source": media_source,
         "trackers": trackers,
         "cancel_batch": cancellation,
         "cancel_services": lambda: (
@@ -95,9 +90,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     for tracker in data.get("trackers", []):
         tracker.stop()
-
-    media_source = data.get("media_source")
-    if media_source:
-        await media_source.async_unregister()
 
     return True
